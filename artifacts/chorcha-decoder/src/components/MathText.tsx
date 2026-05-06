@@ -8,7 +8,7 @@ interface MathTextProps {
 }
 
 interface Segment {
-  type: "text" | "math-inline" | "math-display" | "image";
+  type: "text" | "math-inline" | "math-display" | "image" | "table";
   value: string;
 }
 
@@ -30,6 +30,20 @@ function tokenize(input: string): Segment[] {
   while (i < n) {
     const ch = input[i];
     const next = input[i + 1];
+
+    // [TABLE_HTML:base64] table token
+    if (ch === "[" && input.slice(i, i + 12) === "[TABLE_HTML:") {
+      const end = input.indexOf("]", i + 12);
+      if (end !== -1) {
+        const b64 = input.slice(i + 12, end).trim();
+        if (b64) {
+          flush();
+          segments.push({ type: "table", value: b64 });
+          i = end + 1;
+          continue;
+        }
+      }
+    }
 
     // [IMG:url] image token
     if (ch === "[" && input.slice(i, i + 5) === "[IMG:") {
@@ -111,6 +125,16 @@ function renderMath(value: string, display: boolean): string {
   }
 }
 
+// Decode base64-encoded UTF-8 table HTML from the server
+function decodeTableHtml(b64: string): string {
+  try {
+    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    return new TextDecoder("utf-8").decode(bytes);
+  } catch {
+    return "";
+  }
+}
+
 const IMAGE_HOST_FALLBACKS = [
   "https://chorcha.net",
   "https://assets.chorcha.net",
@@ -151,6 +175,19 @@ export function MathText({ text, className, imageBlock = true }: MathTextProps) 
           );
         }
 
+        if (seg.type === "table") {
+          const tableHtml = decodeTableHtml(seg.value);
+          if (!tableHtml) return null;
+          return (
+            <span
+              key={idx}
+              className="chorcha-table-wrapper"
+              style={{ display: "block", overflowX: "auto", margin: "0.75rem 0" }}
+              dangerouslySetInnerHTML={{ __html: tableHtml }}
+            />
+          );
+        }
+
         if (seg.type === "image") {
           if (imageBlock) {
             return (
@@ -163,7 +200,7 @@ export function MathText({ text, className, imageBlock = true }: MathTextProps) 
                   alt=""
                   loading="lazy"
                   style={{ maxWidth: "100%", height: "auto", borderRadius: "0.5rem" }}
-                  className="border border-border/40 bg-background p-2"
+                  className="border border-border/40 bg-background p-2 chorcha-img"
                   onError={handleImageError}
                 />
               </span>
@@ -175,7 +212,7 @@ export function MathText({ text, className, imageBlock = true }: MathTextProps) 
               src={seg.value}
               alt=""
               loading="lazy"
-              className="inline-block max-h-12 w-auto align-middle mx-1 rounded border border-border/40 bg-background p-0.5"
+              className="inline-block max-h-12 w-auto align-middle mx-1 rounded border border-border/40 bg-background p-0.5 chorcha-img"
               onError={handleImageError}
             />
           );

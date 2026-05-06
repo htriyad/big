@@ -272,15 +272,68 @@ function extractImageUrls(cleanedText: string): string[] {
   return out;
 }
 
+// Regex to detect LaTeX math commands — used to identify "naked" math lines
+const MATH_CMD_RE =
+  /\\(?:frac|sqrt|int|oint|iint|iiint|sum|prod|lim|sup|inf|left|right|times|cdot|cdots|ldots|vdots|ddots|pm|mp|approx|equiv|neq|leq|geq|le|ge|ll|gg|subset|supset|subseteq|supseteq|in|notin|to|Rightarrow|Leftarrow|rightarrow|leftarrow|Leftrightarrow|leftrightarrow|alpha|beta|gamma|delta|epsilon|varepsilon|zeta|eta|theta|vartheta|iota|kappa|lambda|mu|nu|xi|pi|varpi|rho|sigma|varsigma|tau|upsilon|phi|varphi|chi|psi|omega|Gamma|Delta|Theta|Lambda|Xi|Pi|Sigma|Phi|Psi|Omega|nabla|partial|infty|hbar|ell|vec|hat|bar|tilde|overline|underline|overbrace|underbrace|begin|end|binom|over|log|ln|sin|cos|tan|cot|sec|csc|exp|det|max|min|gcd|deg|dim|ker|forall|exists|nexists|mathbb|mathbf|mathrm|mathit|mathcal|mathfrak|text)\b/;
+
+// Wrap lines that contain "naked" LaTeX commands (no $/$$ or \(...\) or \[...\] delimiters).
+// This fixes AI bot responses that return plain-text LaTeX without delimiters.
+function wrapNakedMathLines(text: string): string {
+  const lines = text.split("\n");
+  return lines
+    .map((line) => {
+      const trimmed = line.trim();
+      if (!trimmed) return line;
+      // Skip lines that are already math-delimited or special tokens
+      if (
+        trimmed.startsWith("$") ||
+        trimmed.startsWith("\\[") ||
+        trimmed.startsWith("\\(") ||
+        trimmed.startsWith("[IMG:") ||
+        trimmed.startsWith("[TABLE_HTML:")
+      )
+        return line;
+      // Count LaTeX commands on this line
+      const count = (
+        trimmed.match(new RegExp(MATH_CMD_RE.source, "g")) ?? []
+      ).length;
+      // Wrap if: 2+ commands, or 1 command + brace/subscript/superscript indicators
+      if (count >= 2 || (count >= 1 && /[{}^_]/.test(trimmed))) {
+        return `$$${trimmed}$$`;
+      }
+      return line;
+    })
+    .join("\n");
+}
+
 function cleanHtml(html: string | null | undefined): string {
   if (!html) return "";
-  return html
+
+  let out = html;
+
+  // 1. Extract <table> blocks FIRST (before tag-stripping) and encode as special tokens.
+  //    This preserves table structure for proper rendering in the UI.
+  out = out.replace(/<table[\s\S]*?<\/table>/gi, (match) => {
+    // Sanitize the table: keep only safe structural elements, strip event handlers/styles.
+    const safe = match
+      .replace(
+        /<img\b[^>]*?\bsrc=["']([^"']+)["'][^>]*?\/?>/gi,
+        (_m, src: string) =>
+          `<img src="${absolutizeImageUrl(src)}" style="max-width:100%;height:auto" loading="lazy" />`,
+      )
+      .replace(/\s+on\w+="[^"]*"/gi, "")
+      .replace(/\s+style="[^"]*"/gi, "")
+      .replace(/\s+class="[^"]*"/gi, "");
+    const encoded = Buffer.from(safe, "utf-8").toString("base64");
+    return `\n[TABLE_HTML:${encoded}]\n`;
+  });
+
+  // 2. Standard HTML → plain-text conversion
+  out = out
     .replace(
       /<img\b[^>]*?\bsrc=["']([^"']+)["'][^>]*?\/?>/gi,
       (_match, src: string) => `\n[IMG:${absolutizeImageUrl(src)}]\n`,
     )
-    // Some chorcha question payloads use <figure>/<picture>/<source> wrappers
-    // around the image. Pull the first usable src out of those, too.
     .replace(
       /<source\b[^>]*?\bsrcset=["']([^,"']+)[^"']*["'][^>]*?\/?>/gi,
       (_match, src: string) => `\n[IMG:${absolutizeImageUrl(src)}]\n`,
@@ -301,6 +354,11 @@ function cleanHtml(html: string | null | undefined): string {
     .replace(/\n[ \t]+/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
+
+  // 3. Wrap "naked" LaTeX math lines with $$...$$ delimiters so MathText renders them
+  out = wrapNakedMathLines(out);
+
+  return out;
 }
 
 function extractReadId(input: string): string | null {

@@ -335,3 +335,64 @@
 .katex-display {
   margin: 0.25em 0 !important;
 }
+
+/* ── Dark mode: prevent image inversion ─────────────────────────────────────── */
+/* Some browsers and themes apply brightness/inversion to images in dark mode.
+   Explicitly reset it so Chorcha question images render in their original colors. */
+.dark img,
+.dark .chorcha-img {
+  filter: none !important;
+}
+
+/* ── Light mode: subtle paper/notebook background ───────────────────────────── */
+/* Gives the UI a warm physical-paper feel — faint ruled lines on off-white.     */
+:root body {
+  background-color: hsl(40, 25%, 97%);
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 27px,
+      rgba(100, 110, 160, 0.06) 27px,
+      rgba(100, 110, 160, 0.06) 28px
+    );
+}
+
+.dark body {
+  background-image: none;
+}
+
+/* ── Chorcha HTML table styling ──────────────────────────────────────────────── */
+/* Tables extracted from Chorcha question HTML (stem diagrams, data tables, etc.) */
+.chorcha-table-wrapper table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.85em;
+  margin: 0;
+}
+
+.chorcha-table-wrapper th,
+.chorcha-table-wrapper td {
+  border: 1px solid hsl(var(--border));
+  padding: 0.35rem 0.6rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+.chorcha-table-wrapper th {
+  background-color: hsl(var(--muted));
+  font-weight: 600;
+  color: hsl(var(--foreground));
+}
+
+.chorcha-table-wrapper tr:nth-child(even) td {
+  background-color: hsl(var(--muted) / 0.4);
+}
+
+.dark .chorcha-table-wrapper th {
+  background-color: hsl(var(--muted));
+}
+
+.chorcha-table-wrapper img {
+  filter: none !important;
+}
