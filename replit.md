@@ -1,45 +1,66 @@
-# [Project name]
+# Chorcha Decoder (Chorcha·X)
 
-_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
+A full-stack tool to decode & extract protected MCQ, CQ, and SQ questions from Chorcha.net exam banks, with a question library and AI explanation features.
 
 ## Run & Operate
 
-- `pnpm --filter @workspace/api-server run dev` — run the API server (port 5000)
+- `pnpm --filter @workspace/api-server run dev` — run API server (port 8080)
+- `pnpm --filter @workspace/chorcha-decoder run dev` — run frontend (port 24554)
 - `pnpm run typecheck` — full typecheck across all packages
 - `pnpm run build` — typecheck + build all packages
-- `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
+- `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas
 - `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
-- Required env: `DATABASE_URL` — Postgres connection string
+- Required env: `DATABASE_URL`, `SESSION_SECRET`, `GEMINI_API_KEY` (optional), `OPENAI_API_KEY` (optional)
 
 ## Stack
 
 - pnpm workspaces, Node.js 24, TypeScript 5.9
-- API: Express 5
+- API: Express 5 + JWT auth (jsonwebtoken) + bcryptjs
+- Frontend: React + Vite, Wouter, TanStack Query, next-themes, KaTeX, html2canvas-pro, jspdf
 - DB: PostgreSQL + Drizzle ORM
+- AI: @google/genai (Gemini) + openai
 - Validation: Zod (`zod/v4`), `drizzle-zod`
 - API codegen: Orval (from OpenAPI spec)
 - Build: esbuild (CJS bundle)
 
 ## Where things live
 
-_Populate as you build — short repo map plus pointers to the source-of-truth file for DB schema, API contracts, theme files, etc._
+- `artifacts/api-server/src/routes/chorcha.ts` — core Chorcha decode logic (2324 lines)
+- `artifacts/api-server/src/routes/{auth,library,questions,aiGenerate,admin}.ts` — REST routes
+- `artifacts/api-server/src/lib/{auth,seed}.ts` — JWT helpers and default user seeding
+- `lib/db/src/schema/` — all 6 Drizzle schema files (users, conversations, messages, decode_jobs, decoded_questions, library)
+- `artifacts/chorcha-decoder/src/pages/home.tsx` — main decode UI (2028 lines)
+- `artifacts/chorcha-decoder/src/pages/{LibraryPage,LoginPage}.tsx` — library and auth pages
+- `artifacts/chorcha-decoder/src/contexts/AuthContext.tsx` — JWT auth context
 
 ## Architecture decisions
 
-_Populate as you build — non-obvious choices a reader couldn't infer from the code (3-5 bullets)._
+- JWT tokens stored in localStorage; Bearer auth header on all API calls
+- Force CQ bug fix: `strongMcq` now guards `hasMcqAnswer` with `typeHint !== "cq"` so the CQ mode toggle properly overrides MCQ detection from answer-letter fields
+- Cookie-parser enabled for potential session fallback; primary auth is Bearer JWT
+- `SESSION_SECRET` env var used for JWT signing (already provisioned in Replit secrets)
+- Admin users are seeded on startup if they don't exist: `htr` / `htr0`, `admin` / `admin123`
 
 ## Product
 
-_Describe the high-level user-facing capabilities of this app once they exist._
+- Paste a Chorcha.net question URL or bank URL → decodes all MCQ, CQ, SQ questions in parallel
+- Auto or forced type mode (Auto / MCQ / CQ / SQ)
+- AI explanations auto-filled as questions decode
+- Conversational Chorcha AI chat assistant
+- Question library: save, browse, export decoded questions as PDF
+- Login for admin features
 
 ## User preferences
 
-_Populate as you build — explicit user instructions worth remembering across sessions._
+- Force CQ bug was the primary migration goal — fixed in `strongMcq` condition in `chorcha.ts` line ~833
 
 ## Gotchas
 
-_Populate as you build — sharp edges, "always run X before Y" rules._
+- Do not change `info.title` in `lib/api-spec/openapi.yaml` — controls generated filenames
+- Run `pnpm --filter @workspace/db run push` after any schema change before restarting API
+- chorcha.ts is very large (2324 lines) — use grep/offset when reading
 
 ## Pointers
 
-- See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and package details
+- See `pnpm-workspace` skill for workspace structure and TypeScript setup
+- See `lib/db/src/schema/` for the source-of-truth DB schema
